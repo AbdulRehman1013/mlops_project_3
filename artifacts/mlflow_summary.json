@@ -1,0 +1,13 @@
+{
+  "run_id": "460bd2b752b74cb08a87275aaf9d3e07",
+  "model_uri": "models:/m-65dbf26268b34a33ba59d62c0a99b401",
+  "registered_model_name": "IrisClassifier",
+  "model_version": 1,
+  "model_status": "stage=Production, alias=production",
+  "metrics": {
+    "accuracy": 0.9666666666666667,
+    "precision_macro": 0.9696969696969697,
+    "recall_macro": 0.9666666666666667,
+    "f1_macro": 0.9665831244778612
+  }
+}

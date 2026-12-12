@@ -1,0 +1,275 @@
+# PIPELINE DEFINITION
+# Name: iris-mlops-pipeline
+# Description: End-to-end Iris data loading, training, and evaluation pipeline.
+# Inputs:
+#    max_depth: int [Default: 4.0]
+#    n_estimators: int [Default: 100.0]
+#    random_state: int [Default: 42.0]
+#    test_size: float [Default: 0.2]
+components:
+  comp-evaluate-iris-model:
+    executorLabel: exec-evaluate-iris-model
+    inputDefinitions:
+      artifacts:
+        model_artifact:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        test_dataset:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+      parameters:
+        Output:
+          parameterType: NUMBER_DOUBLE
+  comp-load-and-preprocess-iris:
+    executorLabel: exec-load-and-preprocess-iris
+    inputDefinitions:
+      parameters:
+        random_state:
+          parameterType: NUMBER_INTEGER
+        test_size:
+          parameterType: NUMBER_DOUBLE
+    outputDefinitions:
+      artifacts:
+        test_dataset:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        train_dataset:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-train-iris-model:
+    executorLabel: exec-train-iris-model
+    inputDefinitions:
+      artifacts:
+        train_dataset:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        max_depth:
+          parameterType: NUMBER_INTEGER
+        n_estimators:
+          parameterType: NUMBER_INTEGER
+        random_state:
+          parameterType: NUMBER_INTEGER
+    outputDefinitions:
+      artifacts:
+        model_artifact:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+deploymentSpec:
+  executors:
+    exec-evaluate-iris-model:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - evaluate_iris_model
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn>=1.4.0'\
+          \ 'joblib>=1.3.0'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.18.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef evaluate_iris_model(\n    test_dataset: Input[Dataset],\n   \
+          \ model_artifact: Input[Model],\n    metrics: Output[Metrics],\n) -> float:\n\
+          \    \"\"\"Evaluate the trained Iris model on the test split and log metrics.\"\
+          \"\"\n    import joblib\n    from sklearn.metrics import accuracy_score,\
+          \ f1_score, precision_score, recall_score\n\n    test_data = joblib.load(test_dataset.path)\n\
+          \    loaded = joblib.load(model_artifact.path)\n    model = loaded[\"model\"\
+          ]\n\n    y_pred = model.predict(test_data[\"X\"])\n    acc = float(accuracy_score(test_data[\"\
+          y\"], y_pred))\n    prec = float(precision_score(test_data[\"y\"], y_pred,\
+          \ average=\"macro\"))\n    rec = float(recall_score(test_data[\"y\"], y_pred,\
+          \ average=\"macro\"))\n    f1 = float(f1_score(test_data[\"y\"], y_pred,\
+          \ average=\"macro\"))\n\n    metrics.log_metric(\"accuracy\", acc)\n   \
+          \ metrics.log_metric(\"precision_macro\", prec)\n    metrics.log_metric(\"\
+          recall_macro\", rec)\n    metrics.log_metric(\"f1_macro\", f1)\n    return\
+          \ acc\n\n"
+        image: python:3.12-slim
+    exec-load-and-preprocess-iris:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - load_and_preprocess_iris
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn>=1.4.0'\
+          \ 'joblib>=1.3.0'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.18.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef load_and_preprocess_iris(\n    test_size: float,\n    random_state:\
+          \ int,\n    train_dataset: Output[Dataset],\n    test_dataset: Output[Dataset],\n\
+          ) -> None:\n    \"\"\"Load the Iris dataset and save stratified train/test\
+          \ splits.\"\"\"\n    import joblib\n    from sklearn.datasets import load_iris\n\
+          \    from sklearn.model_selection import train_test_split\n\n    iris =\
+          \ load_iris()\n    X_train, X_test, y_train, y_test = train_test_split(\n\
+          \        iris.data,\n        iris.target,\n        test_size=test_size,\n\
+          \        random_state=random_state,\n        stratify=iris.target,\n   \
+          \ )\n    joblib.dump(\n        {\"X\": X_train, \"y\": y_train, \"target_names\"\
+          : list(iris.target_names)},\n        train_dataset.path,\n    )\n    joblib.dump(\n\
+          \        {\"X\": X_test, \"y\": y_test, \"target_names\": list(iris.target_names)},\n\
+          \        test_dataset.path,\n    )\n\n"
+        image: python:3.12-slim
+    exec-train-iris-model:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train_iris_model
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn>=1.4.0'\
+          \ 'joblib>=1.3.0'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.18.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train_iris_model(\n    train_dataset: Input[Dataset],\n    n_estimators:\
+          \ int,\n    max_depth: int,\n    random_state: int,\n    model_artifact:\
+          \ Output[Model],\n) -> None:\n    \"\"\"Train StandardScaler + RandomForestClassifier\
+          \ on the Iris training split.\"\"\"\n    import joblib\n    from sklearn.ensemble\
+          \ import RandomForestClassifier\n    from sklearn.pipeline import Pipeline\n\
+          \    from sklearn.preprocessing import StandardScaler\n\n    data = joblib.load(train_dataset.path)\n\
+          \    pipeline = Pipeline(\n        steps=[\n            (\"scaler\", StandardScaler()),\n\
+          \            (\n                \"classifier\",\n                RandomForestClassifier(\n\
+          \                    n_estimators=n_estimators,\n                    max_depth=max_depth,\n\
+          \                    random_state=random_state,\n                ),\n  \
+          \          ),\n        ]\n    )\n    pipeline.fit(data[\"X\"], data[\"y\"\
+          ])\n    joblib.dump(\n        {\"model\": pipeline, \"target_names\": data[\"\
+          target_names\"]},\n        model_artifact.path,\n    )\n\n"
+        image: python:3.12-slim
+pipelineInfo:
+  description: End-to-end Iris data loading, training, and evaluation pipeline.
+  name: iris-mlops-pipeline
+root:
+  dag:
+    tasks:
+      evaluate-iris-model:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-evaluate-iris-model
+        dependentTasks:
+        - load-and-preprocess-iris
+        - train-iris-model
+        inputs:
+          artifacts:
+            model_artifact:
+              taskOutputArtifact:
+                outputArtifactKey: model_artifact
+                producerTask: train-iris-model
+            test_dataset:
+              taskOutputArtifact:
+                outputArtifactKey: test_dataset
+                producerTask: load-and-preprocess-iris
+        taskInfo:
+          name: evaluate-iris-model
+      load-and-preprocess-iris:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-load-and-preprocess-iris
+        inputs:
+          parameters:
+            random_state:
+              componentInputParameter: random_state
+            test_size:
+              componentInputParameter: test_size
+        taskInfo:
+          name: load-and-preprocess-iris
+      train-iris-model:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train-iris-model
+        dependentTasks:
+        - load-and-preprocess-iris
+        inputs:
+          artifacts:
+            train_dataset:
+              taskOutputArtifact:
+                outputArtifactKey: train_dataset
+                producerTask: load-and-preprocess-iris
+          parameters:
+            max_depth:
+              componentInputParameter: max_depth
+            n_estimators:
+              componentInputParameter: n_estimators
+            random_state:
+              componentInputParameter: random_state
+        taskInfo:
+          name: train-iris-model
+  inputDefinitions:
+    parameters:
+      max_depth:
+        defaultValue: 4.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      n_estimators:
+        defaultValue: 100.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      random_state:
+        defaultValue: 42.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      test_size:
+        defaultValue: 0.2
+        isOptional: true
+        parameterType: NUMBER_DOUBLE
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.18.3
